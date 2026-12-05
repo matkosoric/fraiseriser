@@ -1,0 +1,3 @@
+# Data pipeline (tools/). The web app itself needs no packages.
+pypdf
+pdfplumber

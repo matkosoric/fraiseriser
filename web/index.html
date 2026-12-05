@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fraiserizer</title>
+  <script>
+    try {
+      var s = JSON.parse(localStorage.getItem("fraiserizer.v1"));
+      if (s && s.settings && s.settings.theme === "light") document.documentElement.dataset.theme = "light";
+    } catch (e) {}
+  </script>
+  <link rel="stylesheet" href="style.css?v=5">
+</head>
+<body>
+  <main id="app">
+    <section id="home" class="screen">
+      <header class="brand">
+        <div class="brand-row">
+          <h1>Fraiserizer</h1>
+          <button class="theme-toggle" title="Switch light / dark"></button>
+        </div>
+        <p class="tagline">Rare words, apt phrases, long memory.</p>
+      </header>
+
+      <div id="modes" class="modes"></div>
+
+      <div class="settings">
+        <div class="setting">
+          <span class="setting-label">Words</span>
+          <div class="chips" id="level-chips">
+            <button class="chip" data-level="1">All</button>
+            <button class="chip" data-level="2">Advanced</button>
+            <button class="chip" data-level="3">Rare only</button>
+          </div>
+        </div>
+        <div class="setting">
+          <span class="setting-label">Foreign</span>
+          <div class="chips" id="lang-chips"></div>
+        </div>
+      </div>
+
+      <p id="load-error" class="load-error" hidden></p>
+      <p class="footnote"><button id="reset" class="link">Reset progress</button></p>
+    </section>
+
+    <section id="quiz" class="screen" hidden>
+      <nav class="topbar">
+        <button id="back" class="link" title="Back to all modes (Esc)">← Modes</button>
+        <span class="sep">|</span>
+        <span id="mode-name" class="mode-name"></span>
+        <span id="score" class="score" title="Correct answers / questions answered in this session"></span>
+        <button class="theme-toggle" title="Switch light / dark"></button>
+      </nav>
+
+      <div class="card">
+        <p id="prompt-label" class="prompt-label"></p>
+        <p id="prompt" class="prompt"></p>
+      </div>
+
+      <div id="options" class="options"></div>
+
+      <div id="feedback" class="feedback" hidden></div>
+    </section>
+  </main>
+  <script src="app.js?v=5"></script>
+</body>
+</html>
