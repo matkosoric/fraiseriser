@@ -7,12 +7,15 @@ UTF-8: no markdown, no source-list markers such as `Ex.`, `CF.`, `N.`, `ADJ.`.
 | File | Content | Quiz modes |
 |---|---|---|
 | `data/words.json` | English vocabulary: one sense of one headword | definition → word, word → definition |
+| `data/croatian.json` | Croatian vocabulary (learned and foreign-origin words), defined in Croatian | definicija → riječ, riječ → definicija |
 | `data/phrases.json` | English idioms and set expressions | phrase → meaning, meaning → phrase |
 | `data/foreign.json` | Latin (main), French, Greek, German, Italian… phrases used in English | phrase → situation, situation → phrase |
-| `data/culture.json` | General-culture questions with a fixed answer | culture question |
+| `data/culture.json` | General-knowledge questions on any subject, popular culture included | general knowledge |
 
 Fields marked *optional* may be left out. `source` names where the entry came
-from (`SAT1000`, `GRE3500`, `seed`, or the file name of a new PDF).
+from (`SAT1000`, `GRE3500`, `seed`, the file name of a new PDF, or `notebook`
+for words from the user's own vocabulary notebook — those are always asked,
+whatever the difficulty setting).
 
 ## words.json
 
@@ -36,6 +39,25 @@ from (`SAT1000`, `GRE3500`, `seed`, or the file name of a new PDF).
   that do **not** fit the definition.
 - `level` — 1 everyday word, 2 educated/advanced, 3 rare or literary.
 - A headword may have two entries when it has two distinct senses worth learning.
+
+## croatian.json
+
+Croatian vocabulary, mostly learned and foreign-origin words, with definitions
+in Croatian. Same shape as `words.json`, plus an optional `origin`.
+
+```json
+{"word": "evazivan", "pos": "adjective", "definition": "koji izbjegava izravan odgovor; namjerno nejasan i zaobilazan", "example": "Na novinarsko pitanje dao je evazivan odgovor.", "synonyms": ["izmotavajući", "zaobilazan"], "decoys": ["invazivan", "evokativan", "ekspanzivan", "eksplozivan"], "origin": "lat. evadere 'izaći, umaknuti'", "level": 2, "source": ["document 10.pdf", "document 11.pdf"]}
+```
+
+- `word` — standard modern Croatian spelling, lower case unless a proper adjective.
+- `pos` — `noun`, `verb`, `adjective` or `adverb` (the English codes, as in `words.json`).
+- `definition` — in Croatian, at most ~16 words, with the same grammatical shape
+  as the word: verbs as an infinitive phrase ("javno se odreći prijašnjeg
+  uvjerenja"), adjectives as an adjective phrase ("koji …", "očit i upadljiv"),
+  nouns as a noun phrase, adverbs as an adverbial phrase ("na očit način").
+  It must not contain the word or a word of its family.
+- `example`, `synonyms`, `decoys`, `level` — as in `words.json`, in Croatian.
+- `origin` — *optional*, the source language and word: "lat. evadere 'izaći, umaknuti'".
 
 ## phrases.json
 
@@ -74,7 +96,13 @@ from (`SAT1000`, `GRE3500`, `seed`, or the file name of a new PDF).
 {"question": "Which philosopher wrote the Nicomachean Ethics?", "answer": "Aristotle", "wrong": ["Plato", "Epicurus", "Zeno of Citium"], "topic": "philosophy", "level": 2, "source": ["seed"]}
 ```
 
-- `wrong` — exactly three wrong answers of the same kind as `answer`.
+- `wrong` — three to six wrong answers of the same kind as `answer`; six is the aim.
+  Each time the question is asked, three of them are drawn at random, so a
+  question that comes back does not show the same choices.
+- `topic` — one of literature, philosophy, antiquity, mythology, religion, art,
+  architecture, music (classical), history, science, exploration, language,
+  geography, film, television, pop music, sport, games, food, nature, body, technology.
+- `level` — 1 most adults know it, 2 an educated adult may know it, 3 demanding.
 
 ## Adding a new PDF
 
@@ -93,12 +121,12 @@ the rewritten entries in `data/` go into git.
    range of both into one batch so duplicates are merged at the source.
    Plain word lists go through `tools/prepare_word_chunks.py` instead.
 3. **Rewrite** each batch with the matching instructions in `tools/prompts/`
-   (`words.md`, `idioms.md`, `latin.md`, `quiz.md`), copied to
+   (`words.md`, `idioms.md`, `latin.md`, `quiz.md`, `croatian.md`), copied to
    `work/<kind>/PROMPT.md` and given to one helper per batch with its `{ID}`.
    Each writes `work/<kind>/out_<ID>.jsonl`. Adjust the source file name and
    the selection rules in the copy if the new book differs.
 4. **Merge** into `data/`:
-   `python tools/merge_words.py` for words, or
+   `python tools/merge_words.py` for words (`python tools/merge_words.py work/<kind> data/croatian.json` for Croatian), or
    `python tools/merge_entries.py phrases|foreign|culture work/<kind>`.
    Merging is idempotent: duplicates combine their sources, existing entries win.
 5. **Check** everything: `python tools/check_data.py`. Fix any error it reports

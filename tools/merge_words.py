@@ -3,10 +3,12 @@
 Reads every work/words/out_*.jsonl (the rewritten entries, see docs/FORMAT.md),
 merges them with what data/words.json already holds, and rewrites the file
 sorted by headword, one entry per line. Problems are printed; entries that
-cannot be used in the quiz are skipped.
+cannot be used in the quiz are skipped. The same works for the Croatian
+vocabulary: give data/croatian.json as the target (Croatian rules then apply).
 
 Usage:
     python tools/merge_words.py [work/words] [data/words.json]
+    python tools/merge_words.py work/hr data/croatian.json
 """
 import json
 import re
@@ -14,7 +16,8 @@ import sys
 from pathlib import Path
 
 POS = {"noun", "verb", "adjective", "adverb"}
-KEYS = ["word", "pos", "definition", "example", "synonyms", "decoys", "level", "source"]
+KEYS = ["word", "pos", "definition", "example", "synonyms", "decoys", "origin", "level", "source"]
+LANG = "en"  # "hr" when merging into data/croatian.json
 
 
 def family_stem(word: str) -> str:
@@ -36,9 +39,16 @@ def check(e: dict) -> list[str]:
     stem = family_stem(e["word"])
     if re.search(r"\b" + re.escape(stem), d.lower()):
         problems.append(f"definition contains word family ({stem}…)")
-    if e.get("pos") == "verb" and d and not d.lower().startswith("to "):
+    if LANG == "en" and e.get("pos") == "verb" and d and not d.lower().startswith("to "):
         problems.append("verb definition does not start with 'to'")
+    if LANG == "hr" and e.get("pos") == "verb" and d and not is_hr_infinitive_phrase(d):
+        problems.append("verb definition has no infinitive")
     return problems
+
+
+def is_hr_infinitive_phrase(d: str) -> bool:
+    """A Croatian verb definition should contain an infinitive early on ("javno se odreći …")."""
+    return any(re.search(r"(ti|ći)$", w) for w in re.findall(r"[^\W\d_]+", d.lower())[:8])
 
 
 LATEX_ACCENTS = {"'": "\u0301", "`": "\u0300", "^": "\u0302", '"': "\u0308", "~": "\u0303", "c": "\u0327"}
@@ -80,12 +90,16 @@ def normalise(e: dict) -> dict:
     }
     if not out["example"]:
         del out["example"]
+    if (e.get("origin") or "").strip():
+        out["origin"] = e["origin"].strip()
     return out
 
 
 def main() -> None:
     work = Path(sys.argv[1] if len(sys.argv) > 1 else "work/words")
     target = Path(sys.argv[2] if len(sys.argv) > 2 else "data/words.json")
+    global LANG
+    LANG = "hr" if target.name.startswith("croatian") else "en"
 
     merged: dict[tuple, dict] = {}
     if target.exists():

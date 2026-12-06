@@ -16,12 +16,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 from merge_entries import key_for, plain  # noqa: E402
-from merge_words import family_stem  # noqa: E402
+from merge_words import family_stem, is_hr_infinitive_phrase  # noqa: E402
 
 POS = {"noun", "verb", "adjective", "adverb"}
 LANGS = {"la", "fr", "el", "de", "it", "es"}
 TOPICS = {"literature", "philosophy", "antiquity", "mythology", "religion", "art", "architecture",
-          "music", "history", "science", "exploration", "language", "geography"}
+          "music", "history", "science", "exploration", "language", "geography",
+          "film", "television", "pop music", "sport", "games", "food", "nature", "body", "technology"}
 # Definitions flagged by the word-family check that were reviewed and are fine
 # ("ballast … balloon", "mat … material").
 REVIEWED_FAMILY = {"array", "ballast", "breach", "entrée", "facet", "lineage", "mat", "memorial",
@@ -57,7 +58,7 @@ def load(path: Path, rep: Report) -> list:
     return rows
 
 
-def check_words(rows: list, rep: Report) -> None:
+def check_words(rows: list, rep: Report, lang: str = "en") -> None:
     seen = set()
     for e in rows:
         w = e.get("word", "")
@@ -71,8 +72,10 @@ def check_words(rows: list, rep: Report) -> None:
         if key in seen:
             rep.error(f"{tag}: duplicate entry")
         seen.add(key)
-        if e.get("pos") == "verb" and d and not d.lower().startswith("to "):
+        if lang == "en" and e.get("pos") == "verb" and d and not d.lower().startswith("to "):
             rep.error(f"{tag}: verb definition does not start with 'to'")
+        if lang == "hr" and e.get("pos") == "verb" and d and not is_hr_infinitive_phrase(d):
+            rep.warn(f"{tag}: verb definition has no infinitive: {d!r}")
         syn = {s.lower() for s in e.get("synonyms", [])}
         dec = {s.lower() for s in e.get("decoys", [])}
         if w.lower() in syn | dec:
@@ -135,8 +138,10 @@ def check_culture(rows: list, rep: Report) -> None:
             rep.error(f"{q!r}: missing question or answer")
             continue
         wrong = e.get("wrong") or []
-        if len(wrong) != 3 or len({plain(w) for w in wrong}) != 3:
-            rep.error(f"{q!r}: needs exactly 3 distinct wrong answers")
+        if not 3 <= len(wrong) <= 6 or len({plain(w) for w in wrong}) != len(wrong):
+            rep.error(f"{q!r}: needs 3 to 6 distinct wrong answers")
+        elif len(wrong) == 3:
+            rep.warn(f"{q!r}: only 3 wrong answers, so the same ones come back every time")
         if plain(e["answer"]) in {plain(w) for w in wrong}:
             rep.error(f"{q!r}: answer repeated among the wrong answers")
         if e.get("topic") not in TOPICS:
@@ -150,7 +155,8 @@ def check_culture(rows: list, rep: Report) -> None:
 def main() -> int:
     show_all = "--all" in sys.argv
     data = Path(__file__).parent.parent / "data"
-    checks = {"words": check_words, "phrases": check_phrases, "foreign": check_foreign, "culture": check_culture}
+    checks = {"words": check_words, "croatian": lambda rows, rep: check_words(rows, rep, "hr"),
+              "phrases": check_phrases, "foreign": check_foreign, "culture": check_culture}
     total_errors = 0
     for name, check in checks.items():
         rep = Report(name)

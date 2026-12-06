@@ -29,7 +29,10 @@ REQUIRED = {
 
 
 TOPIC_ALIASES = {"classical antiquity": "antiquity", "etymology": "language", "history of ideas": "philosophy",
-                 "opera": "music", "literature and language": "literature"}
+                 "opera": "music", "literature and language": "literature",
+                 "popular music": "pop music", "pop": "pop music", "tv": "television", "cinema": "film",
+                 "food and drink": "food", "food & drink": "food", "human body": "body", "natural world": "nature",
+                 "animals": "nature", "sports": "sport", "classical music": "music"}
 
 
 def plain(text: str) -> str:
@@ -60,8 +63,8 @@ def problems(kind: str, e: dict) -> list[str]:
             out.append("situation quotes the phrase")
     if kind == "culture":
         wrong = [w for w in e["wrong"] if isinstance(w, str) and w.strip()]
-        if len(wrong) != 3 or len({plain(w) for w in wrong}) != 3:
-            out.append("needs exactly 3 distinct wrong answers")
+        if not 3 <= len(wrong) <= 6 or len({plain(w) for w in wrong}) != len(wrong):
+            out.append("needs 3 to 6 distinct wrong answers")
         if plain(e["answer"]) in {plain(w) for w in wrong}:
             out.append("answer repeated among wrong answers")
     return out

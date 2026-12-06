@@ -2,18 +2,20 @@
 
 /* ---------- data & settings ---------- */
 
-const DATA = { words: [], phrases: [], foreign: [], culture: [] };
+const DATA = { words: [], croatian: [], phrases: [], foreign: [], culture: [] };
 const LANGS = { la: "Latin", fr: "French", el: "Greek", de: "German", it: "Italian", es: "Spanish" };
 const OPTIONS = 4;
 
 const MODES = [
   { id: "def2word", title: "Definition → word", sub: "Name the word for the meaning", src: "words", weight: 30 },
   { id: "word2def", title: "Word → definition", sub: "Pick the exact meaning", src: "words", weight: 20 },
+  { id: "hrdef2word", title: "Hrvatski: definicija → riječ", sub: "Učene i strane riječi u hrvatskom", src: "croatian", weight: 12 },
+  { id: "hrword2def", title: "Hrvatski: riječ → definicija", sub: "Odaberi točno značenje", src: "croatian", weight: 8 },
   { id: "phrase2meaning", title: "Phrase → meaning", sub: "Idioms and set expressions", src: "phrases", weight: 7 },
   { id: "meaning2phrase", title: "Meaning → phrase", sub: "Find the apt expression", src: "phrases", weight: 7 },
   { id: "foreign2situation", title: "Latin & foreign → situation", sub: "Where does the phrase fit?", src: "foreign", weight: 10 },
   { id: "situation2foreign", title: "Situation → Latin & foreign", sub: "Find the apt phrase", src: "foreign", weight: 10 },
-  { id: "culture", title: "Culture", sub: "Literature, ideas, antiquity", src: "culture", weight: 6 },
+  { id: "culture", title: "General knowledge", sub: "History, arts, science, sport, pop culture", src: "culture", weight: 8 },
 ];
 const MIXED = { id: "mixed", title: "Mixed practice", sub: "All modes, weighted towards English vocabulary" };
 
@@ -53,9 +55,12 @@ function el(tag, cls, text) {
 
 const STOP = new Set(("a an the of to in on for by with without or and as at from into that which who " +
   "whom whose this these those is are be being been it its one's someone something somebody oneself " +
-  "very not no any some more most less such so than too also especially usually often").split(" "));
+  "very not no any some more most less such so than too also especially usually often " +
+  // Croatian
+  "koji koja koje kojeg kojem kojim kojih što se je su da ne ili kao po pri iz od do za na uz bez kroz " +
+  "nešto nekoga nečega netko neki neka neko nekog nekim osobito obično vrlo jako još samo ali ili te").split(" "));
 function contentWords(text) {
-  return new Set((text || "").toLowerCase().split(/[^a-z']+/).filter((w) => w.length > 2 && !STOP.has(w)));
+  return new Set((text || "").toLowerCase().split(/[^\p{L}']+/u).filter((w) => w.length > 2 && !STOP.has(w)));
 }
 function overlap(a, b) {
   const A = contentWords(a), B = contentWords(b);
@@ -74,19 +79,24 @@ function sameFamily(a, b) {
   return p >= 6;
 }
 const lower = (s) => (s || "").toLowerCase();
+const POS_HR = { noun: "imenica", verb: "glagol", adjective: "pridjev", adverb: "prilog" };
 // "to cross the Rubicon" is a verb idiom; "to the letter" or "to my knowledge" is not.
 const isVerbPhrase = (s) =>
   /^(not |never )?to (?!(the|a|an|my|one's|his|her|its|their|our|your|this|that|all|some|no|good|best|date|boot|wit|hand))/i.test(s);
 
 /* ---------- indexes ---------- */
 
-const INDEX = { word: new Map(), phrase: new Map(), foreign: new Map() };
+// Words are indexed per vocabulary (English "words", Croatian "croatian").
+const INDEX = { words: new Map(), croatian: new Map(), phrase: new Map(), foreign: new Map() };
 function buildIndexes() {
-  for (const w of DATA.words) {
-    w.key = `w:${lower(w.word)}|${w.pos}|${lower(w.definition).slice(0, 24)}`;
-    w._syn = new Set((w.synonyms || []).map(lower));
-    if (!INDEX.word.has(lower(w.word))) INDEX.word.set(lower(w.word), []);
-    INDEX.word.get(lower(w.word)).push(w);
+  for (const src of ["words", "croatian"]) {
+    for (const w of DATA[src]) {
+      w.key = `${src === "words" ? "w" : "h"}:${lower(w.word)}|${w.pos}|${lower(w.definition).slice(0, 24)}`;
+      w._src = src;
+      w._syn = new Set((w.synonyms || []).map(lower));
+      if (!INDEX[src].has(lower(w.word))) INDEX[src].set(lower(w.word), []);
+      INDEX[src].get(lower(w.word)).push(w);
+    }
   }
   for (const p of DATA.phrases) { p.key = `p:${lower(p.phrase)}`; INDEX.phrase.set(lower(p.phrase), p); }
   for (const f of DATA.foreign) { f.key = `f:${lower(f.phrase)}`; INDEX.foreign.set(lower(f.phrase), f); }
@@ -95,7 +105,10 @@ function buildIndexes() {
 
 function poolFor(src) {
   const s = store.settings;
-  if (src === "words") return DATA.words.filter((w) => (w.level || 2) >= s.level);
+  // Words from the user's own notebook are always asked, whatever the difficulty setting.
+  if (src === "words" || src === "croatian") {
+    return DATA[src].filter((w) => (w.level || 2) >= s.level || (w.source || []).includes("notebook"));
+  }
   if (src === "foreign") return DATA.foreign.filter((f) => !s.langs || s.langs.includes(f.lang));
   return DATA[src];
 }
@@ -122,17 +135,16 @@ function chooseItem(mode) {
   const recent = new Set(session.recent.slice(-window));
   const fresh = (item) => !recent.has(item.key);
 
-  // 1. A question missed in this session, once its delay has passed.
-  const dueIdx = session.queue.findIndex((q) => q.mode === mode.id && q.at <= session.n && fresh(q.item));
-  if (dueIdx >= 0) return session.queue.splice(dueIdx, 1)[0].item;
+  // (Questions missed in this session come back through takeDue, in nextQuestion.)
+  const queued = new Set(session.queue.map((q) => q.item));
 
-  // 2. Now and then, something missed in an earlier session.
+  // 1. Now and then, something missed in an earlier session.
   if (Math.random() < 0.1) {
-    const missed = pool.filter((it) => { const s = stat(k(it)); return s && s.b === 0 && fresh(it); });
+    const missed = pool.filter((it) => { const s = stat(k(it)); return s && s.b === 0 && fresh(it) && !queued.has(it); });
     if (missed.length) return pick(missed);
   }
 
-  // 3. Otherwise the next card from the shuffled deck.
+  // 2. Otherwise the next card from the shuffled deck.
   for (let tries = 0; tries < 2; tries++) {
     const deck = session.decks[mode.id] || (session.decks[mode.id] = []);
     while (deck.length) {
@@ -162,7 +174,7 @@ function distractorWords(target, n) {
     if (chosen.length >= Math.min(2, n)) break;
     const key = lower(d);
     if (taken.has(key) || target._syn.has(key)) continue;
-    const entries = INDEX.word.get(key);
+    const entries = INDEX[target._src].get(key);
     if (entries) {
       const same = entries.find((e) => e.pos === target.pos && !wordConflicts(target, e));
       if (same) add(same.word, same);
@@ -173,7 +185,7 @@ function distractorWords(target, n) {
 
   const suffix = lower(target.word).slice(-3);
   const scored = [];
-  for (const c of shuffle(DATA.words).slice(0, 600)) {
+  for (const c of shuffle(DATA[target._src]).slice(0, 600)) {
     if (c.pos !== target.pos || taken.has(lower(c.word)) || wordConflicts(target, c)) continue;
     let score = Math.random() * 2;
     if (lower(c.word).slice(-3) === suffix) score += 2;
@@ -196,12 +208,12 @@ function distractorDefinitions(target, n) {
   const taken = new Set([lower(target.word)]);
   for (const d of shuffle(target.decoys || [])) {
     if (chosen.length >= Math.min(2, n)) break;
-    const e = (INDEX.word.get(lower(d)) || []).find((x) => x.pos === target.pos);
+    const e = (INDEX[target._src].get(lower(d)) || []).find((x) => x.pos === target.pos);
     if (e && !taken.has(lower(e.word)) && !wordConflicts(target, e)) { taken.add(lower(e.word)); chosen.push(e); }
   }
   const len = target.definition.length;
   const scored = [];
-  for (const c of shuffle(DATA.words).slice(0, 600)) {
+  for (const c of shuffle(DATA[target._src]).slice(0, 600)) {
     if (c.pos !== target.pos || taken.has(lower(c.word)) || wordConflicts(target, c)) continue;
     const score = Math.random() * 2 - Math.abs(c.definition.length - len) / 15;
     scored.push([score, c]);
@@ -243,17 +255,19 @@ function distractorEntries(target, list, n, { field, fits, allowUnknown }) {
 function buildQuestion(mode, item) {
   const wrong = OPTIONS - 1;
   switch (mode.id) {
-    case "def2word": {
+    case "def2word":
+    case "hrdef2word": {
       const ds = distractorWords(item, wrong);
       return {
-        label: item.pos, prompt: item.definition, grid: true,
+        label: mode.id === "hrdef2word" ? POS_HR[item.pos] : item.pos, prompt: item.definition, grid: true,
         options: [{ text: item.word, right: true, entry: item }, ...ds.map((d) => ({ text: d.word, entry: d.entry }))],
       };
     }
-    case "word2def": {
+    case "word2def":
+    case "hrword2def": {
       const ds = distractorDefinitions(item, wrong);
       return {
-        label: `${item.pos} · meaning of`, prompt: item.word,
+        label: mode.id === "hrword2def" ? `${POS_HR[item.pos]} · značenje riječi` : `${item.pos} · meaning of`, prompt: item.word,
         options: [{ text: item.definition, right: true, entry: item }, ...ds.map((d) => ({ text: d.definition, entry: d }))],
       };
     }
@@ -295,12 +309,15 @@ function buildQuestion(mode, item) {
         options: [{ text: item.phrase, right: true, entry: item }, ...ds.map((d) => ({ text: d.label, entry: d.entry }))],
       };
     }
-    case "culture":
+    case "culture": {
+      // Up to six wrong answers are stored; each time, three of them are drawn at random.
+      const ws = shuffle(item.wrong).slice(0, wrong);
       return {
         label: item.topic || "culture", prompt: item.question,
-        grid: [item.answer, ...item.wrong].every((t) => t.length < 28),
-        options: [{ text: item.answer, right: true, entry: item }, ...item.wrong.map((t) => ({ text: t, entry: null }))],
+        grid: [item.answer, ...ws].every((t) => t.length < 28),
+        options: [{ text: item.answer, right: true, entry: item }, ...ws.map((t) => ({ text: t, entry: null }))],
       };
+    }
   }
   return null;
 }
@@ -311,11 +328,13 @@ function describe(modeId, entry) {
   const box = document.createDocumentFragment();
   if (!entry) return box;
   if (entry.word) {
+    const hr = entry._src === "croatian";
     const head = el("p", "head", entry.word + " ");
-    head.append(el("span", "pos", entry.pos));
+    head.append(el("span", "pos", hr ? POS_HR[entry.pos] : entry.pos));
     box.append(head, el("p", null, entry.definition));
     if (entry.example) box.append(el("p", "example", entry.example));
-    if (entry.synonyms && entry.synonyms.length) box.append(el("p", "aside", "Close to: " + entry.synonyms.join(", ")));
+    if (entry.synonyms && entry.synonyms.length) box.append(el("p", "aside", (hr ? "Slično: " : "Close to: ") + entry.synonyms.join(", ")));
+    if (entry.origin) box.append(el("p", "aside", (hr ? "Podrijetlo: " : "Origin: ") + entry.origin));
   } else if (entry.lang) {
     const head = el("p", "head", entry.phrase + " ");
     head.append(el("span", "pos", LANGS[entry.lang] || entry.lang));
@@ -337,6 +356,11 @@ function describe(modeId, entry) {
 function wrongAside(modeId, opt) {
   const e = opt.entry;
   if (!e) return null;
+  if (e.word && e._src === "croatian") {
+    return modeId === "hrword2def"
+      ? `Odabrano značenje pripada riječi „${e.word}”.`
+      : `„${e.word}” znači: ${e.definition}.`;
+  }
   if (e.word) {
     return modeId === "word2def"
       ? `The meaning you chose belongs to “${e.word}”.`
@@ -378,8 +402,18 @@ function pickSubMode() {
   return live[0];
 }
 
+// A question missed in this session whose turn has come (5–10 questions after the miss),
+// in whatever mode it was asked, so Mixed practice brings it back on time too.
+function takeDue() {
+  let best = -1;
+  session.queue.forEach((q, i) => { if (q.at <= session.n && (best < 0 || q.at < session.queue[best].at)) best = i; });
+  return best < 0 ? null : session.queue.splice(best, 1)[0];
+}
+
 function nextQuestion() {
   let mode, item, q;
+  const due = takeDue();
+  if (due) { mode = due.mode; item = due.item; q = buildQuestion(mode, item); }
   for (let tries = 0; tries < 10 && !q; tries++) {
     mode = pickSubMode();
     item = mode && chooseItem(mode);
@@ -430,7 +464,12 @@ function answer(i) {
   const s = store.items[key] || { s: 0, r: 0, b: 0 };
   s.s++; s.t = Date.now();
   if (ok) { s.r++; s.b = Math.min(5, s.b + 1); }
-  else { s.b = 0; session.queue.push({ mode: current.mode.id, item: current.item, at: session.n + 40 + rand(20) }); }
+  else {
+    // Back after 5–10 other questions, in a slot no other missed question has taken.
+    s.b = 0;
+    const free = [6, 7, 8, 9, 10, 11].map((d) => session.n + d).filter((at) => !session.queue.some((q) => q.at === at));
+    session.queue.push({ mode: current.mode, item: current.item, at: free.length ? pick(free) : session.n + 6 + rand(6) });
+  }
   store.items[key] = s;
   saveStore();
 
@@ -442,14 +481,18 @@ function answer(i) {
   const fb = $("feedback");
   fb.innerHTML = "";
   fb.className = "feedback " + (ok ? "right" : "wrong");
-  fb.append(el("p", "verdict", ok ? (session.streak >= 3 ? `Right · ${session.streak} in a row` : "Right") : "Not quite"));
+  const hr = current.mode.src === "croatian";
+  const verdict = ok
+    ? (session.streak >= 3 ? (hr ? `Točno · ${session.streak} zaredom` : `Right · ${session.streak} in a row`) : (hr ? "Točno" : "Right"))
+    : (hr ? "Netočno" : "Not quite");
+  fb.append(el("p", "verdict", verdict));
   fb.append(describe(current.mode.id, current.item));
   if (!ok) {
     const aside = wrongAside(current.mode.id, opt);
     if (aside) fb.append(el("p", "aside", aside));
   }
   fb.hidden = false;
-  fb.append(el("p", "continue-hint", "Click anywhere or press Enter to continue"));
+  fb.append(el("p", "continue-hint", hr ? "Klikni bilo gdje ili pritisni Enter za nastavak" : "Click anywhere or press Enter to continue"));
   $("quiz").classList.add("awaiting");
   current.answeredAt = Date.now();
   document.activeElement?.blur();
@@ -583,7 +626,7 @@ document.addEventListener("keydown", (e) => {
 });
 
 async function load() {
-  const files = ["words", "phrases", "foreign", "culture"];
+  const files = ["words", "croatian", "phrases", "foreign", "culture"];
   const results = await Promise.all(files.map((f) =>
     fetch(`../data/${f}.json`, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : [])).catch(() => null)));
   files.forEach((f, i) => { DATA[f] = Array.isArray(results[i]) ? results[i] : []; });
