@@ -37,7 +37,8 @@ function saveStore() {
 
 const $ = (id) => document.getElementById(id);
 // Phones and tablets: no hover, no keyboard, so the hints talk about tapping.
-const TOUCH = window.matchMedia("(hover: none)").matches;
+// Some Android phones claim to hover, so a coarse pointer or a phone-sized screen counts too.
+const TOUCH = window.matchMedia("(hover: none), (pointer: coarse), (max-width: 480px)").matches;
 const rand = (n) => Math.floor(Math.random() * n);
 const pick = (arr) => arr[rand(arr.length)];
 function shuffle(arr) {

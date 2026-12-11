@@ -269,16 +269,18 @@ button {
 #quiz { min-height: calc(100vh - 3rem); min-height: calc(100dvh - 3rem); }
 .footnote { display: flex; gap: 1.5rem; flex-wrap: wrap; }
 
-/* Hover effects only where there is a mouse: on touch screens they stick after a tap. */
-@media (hover: hover) {
+/* Hover effects only where there is a mouse: on touch screens they stick after a tap.
+   Some Android phones claim "hover: hover", so the pointer must also be fine (a mouse). */
+@media (hover: hover) and (pointer: fine) {
   .theme-toggle:hover { color: var(--ink); border-color: var(--accent); }
   .link:hover { color: var(--ink); }
   .mode:hover:not(:disabled) { border-color: var(--accent); box-shadow: var(--glow); transform: translateY(-1px); }
   .option:hover:not(.locked) { border-color: var(--accent); box-shadow: var(--glow); }
 }
 
-/* Touch screens have no number keys to press: drop the 1-4 labels. */
-@media (hover: none) {
+/* Touch screens and phones have no number keys to press: drop the 1-4 labels.
+   Width counts too, because some phones misreport hover and pointer. */
+@media (hover: none), (pointer: coarse), (max-width: 480px) {
   .option::before { content: none; }
   .option { padding-left: 1.1rem; }
 }
