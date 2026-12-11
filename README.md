@@ -2,13 +2,29 @@
 
 A quiz for mastering advanced English: rare words, apt idioms, and Latin and
 other foreign phrases used in English. A Croatian section does the same for the
-learned and foreign-origin words of Croatian. You answer with the mouse (or keys 1–4).
+learned and foreign-origin words of Croatian. You answer with the mouse, keys 1–4,
+or a tap on a phone.
 Wrong answers are always the same kind of thing as the right one (an adjective
 among adjectives, a Latin tag among Latin tags), so grammar never gives the
 answer away. Missed items come back a few questions later and stay in rotation
 until you know them. Progress is kept in the browser.
 
-## Run
+## Use it
+
+**On the web (PC or phone):** https://matkosoric.github.io/fraiseriser/
+
+The site is published by GitHub Pages from the `main` branch, so every push
+updates it within a minute or two. The same code serves PC and phone; on a
+narrow screen the layout tightens and the hints talk about tapping.
+
+- **Android:** open the address in Chrome, then menu ⋮ → *Add to home screen*
+  (or *Install app*). It then opens full-screen like an app and works offline;
+  when online it always loads the latest words.
+- **Progress** is stored separately in each browser. To move it between the PC
+  and the phone, use *Export progress* on one and *Import progress* on the other
+  (import merges: for each question the more recent record wins).
+
+**Locally (while adding material):**
 
 ```powershell
 .venv\Scripts\python.exe -m http.server 8000
@@ -32,7 +48,7 @@ Plus **Mixed practice**, which draws from all modes with English vocabulary weig
 
 ## Layout
 
-- `web/` — the app (plain HTML, CSS, JS; no build step)
+- `web/` — the app (plain HTML, CSS, JS; no build step), with `sw.js` and `manifest.webmanifest` for offline use and home-screen install
 - `data/` — the quiz material, one file per kind; format in [docs/FORMAT.md](docs/FORMAT.md)
   - `words.json` — ~6,200 English words (the SAT 1000 and Barron GRE 3500 lists, rewritten; ~250 from the user's own notebook, which are always asked; ~1,200 learned words found through the Croatian dictionaries)
   - `croatian.json` — ~4,150 learned and foreign-origin Croatian words with Croatian definitions (two Croatian dictionaries of foreign words, merged; everyday and narrowly technical words left out)

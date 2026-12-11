@@ -4,13 +4,22 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Fraiserizer</title>
+  <meta name="description" content="A quiz for advanced English vocabulary, idioms, Latin and foreign phrases, Croatian learned words and general knowledge.">
+  <meta name="theme-color" content="#0c0a18">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="icons/icon-192.png" type="image/png" sizes="192x192">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
   <script>
     try {
       var s = JSON.parse(localStorage.getItem("fraiserizer.v1"));
-      if (s && s.settings && s.settings.theme === "light") document.documentElement.dataset.theme = "light";
+      if (s && s.settings && s.settings.theme === "light") {
+        document.documentElement.dataset.theme = "light";
+        document.querySelector('meta[name="theme-color"]').content = "#f7f5f0";
+      }
     } catch (e) {}
   </script>
-  <link rel="stylesheet" href="style.css?v=11">
+  <link rel="stylesheet" href="style.css?v=12">
 </head>
 <body>
   <main id="app">
@@ -41,7 +50,12 @@
       </div>
 
       <p id="load-error" class="load-error" hidden></p>
-      <p class="footnote"><button id="reset" class="link">Reset progress</button></p>
+      <p class="footnote">
+        <button id="export" class="link" title="Save your progress to a file, to move it to another device">Export progress</button>
+        <button id="import" class="link" title="Merge progress from a file exported on another device">Import progress</button>
+        <button id="reset" class="link">Reset progress</button>
+        <input id="import-file" type="file" accept=".json,application/json" hidden>
+      </p>
     </section>
 
     <section id="quiz" class="screen" hidden>
@@ -63,6 +77,6 @@
       <div id="feedback" class="feedback" hidden></div>
     </section>
   </main>
-  <script src="app.js?v=11"></script>
+  <script src="app.js?v=12"></script>
 </body>
 </html>

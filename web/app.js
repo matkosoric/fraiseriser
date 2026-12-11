@@ -36,6 +36,8 @@ function saveStore() {
 /* ---------- helpers ---------- */
 
 const $ = (id) => document.getElementById(id);
+// Phones and tablets: no hover, no keyboard, so the hints talk about tapping.
+const TOUCH = window.matchMedia("(hover: none)").matches;
 const rand = (n) => Math.floor(Math.random() * n);
 const pick = (arr) => arr[rand(arr.length)];
 function shuffle(arr) {
@@ -443,6 +445,7 @@ function nextQuestion() {
   $("feedback").hidden = true;
   $("quiz").classList.remove("awaiting");
   updateScore();
+  if (window.scrollY) window.scrollTo(0, 0);
 }
 
 function answer(i) {
@@ -492,11 +495,18 @@ function answer(i) {
     if (aside) fb.append(el("p", "aside", aside));
   }
   fb.hidden = false;
-  fb.append(el("p", "continue-hint", hr ? "Klikni bilo gdje ili pritisni Enter za nastavak" : "Click anywhere or press Enter to continue"));
+  const hint = TOUCH
+    ? (hr ? "Dodirni bilo gdje za nastavak" : "Tap anywhere to continue")
+    : (hr ? "Klikni bilo gdje ili pritisni Enter za nastavak" : "Click anywhere or press Enter to continue");
+  fb.append(el("p", "continue-hint", hint));
   $("quiz").classList.add("awaiting");
   current.answeredAt = Date.now();
   document.activeElement?.blur();
   updateScore();
+  // On a small screen the explanation lands below the fold: bring it into view.
+  if (fb.getBoundingClientRect().bottom > window.innerHeight) {
+    fb.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
 }
 
 function updateScore() {
@@ -516,6 +526,8 @@ function applyTheme() {
   for (const b of document.querySelectorAll(".theme-toggle")) {
     b.textContent = light ? "☾ Dark" : "☀ Light";
   }
+  // Colour of the Android status bar and of the installed app's title bar.
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", light ? "#f7f5f0" : "#0c0a18");
 }
 for (const b of document.querySelectorAll(".theme-toggle")) {
   b.addEventListener("click", () => {
@@ -533,6 +545,7 @@ function goHome() {
   $("quiz").hidden = true;
   $("home").hidden = false;
   renderHome();
+  window.scrollTo(0, 0);
 }
 
 function mastered(modeIds, pool) {
@@ -612,6 +625,45 @@ $("reset").addEventListener("click", () => {
     renderHome();
   }
 });
+
+/* ---------- moving progress between devices ---------- */
+
+// Progress lives in this browser only. Export writes it to a file; import merges a file in,
+// keeping for each question whichever record was answered more recently.
+$("export").addEventListener("click", () => {
+  const blob = new Blob([JSON.stringify({ app: "fraiserizer", version: 1, exported: new Date().toISOString(), items: store.items })],
+    { type: "application/json" });
+  const a = el("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `fraiserizer-progress-${new Date().toISOString().slice(0, 10)}.json`;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+$("import").addEventListener("click", () => $("import-file").click());
+$("import-file").addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  let items;
+  try {
+    const data = JSON.parse(await file.text());
+    items = data && data.app === "fraiserizer" ? data.items : null;
+  } catch (_) { items = null; }
+  if (!items || typeof items !== "object") { alert("That file is not a Fraiserizer progress file."); return; }
+  let added = 0, updated = 0;
+  for (const [key, rec] of Object.entries(items)) {
+    if (!rec || typeof rec.s !== "number") continue;
+    const mine = store.items[key];
+    if (!mine) { store.items[key] = rec; added++; }
+    else if ((rec.t || 0) > (mine.t || 0)) { store.items[key] = rec; updated++; }
+  }
+  saveStore();
+  renderHome();
+  alert(`Progress imported: ${added} new and ${updated} newer records.`);
+});
+
 document.addEventListener("keydown", (e) => {
   if ($("quiz").hidden || e.ctrlKey || e.metaKey || e.altKey) return;
   if (current && !current.answered && /^[1-9]$/.test(e.key)) {
@@ -632,8 +684,10 @@ async function load() {
   files.forEach((f, i) => { DATA[f] = Array.isArray(results[i]) ? results[i] : []; });
   if (results.every((r) => r === null)) {
     const err = $("load-error");
-    err.textContent = "Could not load the word lists. Open the app through a local server: run "
-      + "“python -m http.server 8000” in the fraiseriser folder, then visit http://localhost:8000/web/";
+    err.textContent = location.protocol === "file:"
+      ? "Could not load the word lists. Open the app through a local server: run "
+        + "“python -m http.server 8000” in the fraiseriser folder, then visit http://localhost:8000/web/"
+      : "Could not load the word lists. Check the internet connection and reload the page.";
     err.hidden = false;
   }
   buildIndexes();
@@ -641,3 +695,8 @@ async function load() {
 }
 
 load();
+
+// Offline use and "Add to home screen": the service worker keeps a copy of the app and its data.
+if ("serviceWorker" in navigator && location.protocol !== "file:") {
+  navigator.serviceWorker.register("sw.js").catch(() => { /* the app works without it */ });
+}

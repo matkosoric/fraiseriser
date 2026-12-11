@@ -76,12 +76,13 @@ body {
   font-size: 0.7rem;
   color: var(--muted);
 }
-.theme-toggle:hover { color: var(--ink); border-color: var(--accent); }
 
 button {
   font: inherit;
   color: inherit;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
 }
 
 .link {
@@ -91,7 +92,6 @@ button {
   color: var(--muted);
   font-size: 0.9rem;
 }
-.link:hover { color: var(--ink); }
 
 /* Home */
 .brand h1 {
@@ -127,7 +127,6 @@ button {
   gap: 0.3rem;
   transition: border-color 0.12s, transform 0.12s;
 }
-.mode:hover:not(:disabled) { border-color: var(--accent); box-shadow: var(--glow); transform: translateY(-1px); }
 .mode:disabled { opacity: 0.45; cursor: default; }
 .mode-title { font-size: 1.25rem; font-weight: 600; }
 .mode-sub { color: var(--muted); font-size: 0.9rem; }
@@ -233,7 +232,6 @@ button {
   font-size: 0.8rem;
   color: var(--muted);
 }
-.option:hover:not(.locked) { border-color: var(--accent); box-shadow: var(--glow); }
 .option.right { border-color: var(--right); background: var(--right-bg); box-shadow: var(--right-glow); }
 .option.wrong { border-color: var(--wrong); background: var(--wrong-bg); box-shadow: var(--wrong-glow); }
 .option.dim { opacity: 0.55; }
@@ -268,7 +266,22 @@ button {
 #quiz.awaiting .option { cursor: pointer; }
 #quiz.awaiting .topbar { cursor: default; }
 /* fill the screen so a click below the feedback also counts */
-#quiz { min-height: calc(100vh - 3rem); }
+#quiz { min-height: calc(100vh - 3rem); min-height: calc(100dvh - 3rem); }
+.footnote { display: flex; gap: 1.5rem; flex-wrap: wrap; }
+
+/* Hover effects only where there is a mouse: on touch screens they stick after a tap. */
+@media (hover: hover) {
+  .theme-toggle:hover { color: var(--ink); border-color: var(--accent); }
+  .link:hover { color: var(--ink); }
+  .mode:hover:not(:disabled) { border-color: var(--accent); box-shadow: var(--glow); transform: translateY(-1px); }
+  .option:hover:not(.locked) { border-color: var(--accent); box-shadow: var(--glow); }
+}
+
+/* Touch screens have no number keys to press: drop the 1-4 labels. */
+@media (hover: none) {
+  .option::before { content: none; }
+  .option { padding-left: 1.1rem; }
+}
 
 /* Narrow windows: keep the 1.3x feel on desktop, but let phones and side panes breathe. */
 @media (max-width: 700px) {
@@ -278,4 +291,29 @@ button {
   .prompt.long { font-size: 1.35rem; }
   .topbar { flex-wrap: wrap; row-gap: 0.4rem; }
   .mode { min-height: 0; }
+}
+
+/* Phones: smaller type and tighter boxes so a question and its four answers fit one screen,
+   and the top bar (back, score) stays in view while scrolling to the explanation. */
+@media (max-width: 480px) {
+  html { font-size: 17px; }
+  #app { padding: 0.75rem 0.85rem 3rem; }
+  .brand h1 { font-size: 2.2rem; }
+  .tagline { margin-bottom: 1.25rem; }
+  .modes { gap: 0.6rem; }
+  .mode { padding: 0.8rem 1rem; }
+  .topbar {
+    position: sticky; top: 0; z-index: 2;
+    margin: -0.75rem -0.85rem 1rem; padding: 0.6rem 0.85rem;
+    background: var(--bg);
+  }
+  .card { margin-bottom: 1.1rem; }
+  .prompt { font-size: 1.6rem; }
+  .prompt.long { font-size: 1.25rem; }
+  .options { gap: 0.55rem; }
+  .option { min-height: 3.2rem; padding: 0.7rem 1rem; font-size: 1.1rem; border-radius: 12px; }
+  .options.grid .option { font-size: 1.3rem; }
+  .feedback { margin-top: 1rem; padding: 0.9rem 1rem; font-size: 1rem; }
+  .continue-hint { text-align: left; }
+  .setting { gap: 0.5rem; }
 }
